@@ -100,6 +100,30 @@ typedef enum
   TOPIC_GIMBAL_CONTROL_MODE,
   TOPIC_FLIGHT_ANOMALY,
   TOPIC_POSITION_VO,
+  // M600 Pro items not in stock OSDK 3.8.1; see OSDK_TELEMETRY_IMPLEMENTATION.md
+  TOPIC_IMU_HIGH_FREQ,
+  TOPIC_GYRO_ACC_ORIGIN_HF,
+  TOPIC_GYRO_ACC_CALIED,
+  TOPIC_GYRO_BIAS,
+  TOPIC_GYRO_ACC_ABNORMAL,
+  TOPIC_BARO_PRESSURE_HF,
+  TOPIC_BARO_TEMPERATURE_HF,
+  TOPIC_BARO_PRESS_TEMP_HF,
+  TOPIC_BARO_ABNORMAL,
+  TOPIC_COMPASS_CALIED,
+  TOPIC_COMPASS_ABNORMAL,
+  TOPIC_NAVI_POS,
+  TOPIC_TORS_GYRO_RANGE,
+  TOPIC_GPS_DATA_HF,
+  TOPIC_GPS_RAW_LF,
+  TOPIC_GPS_DATA_WITH_LEVEL,
+  TOPIC_GPS_HEIGHT_WITH_FLAG,
+  TOPIC_GPS_NUMSV_LF,
+  TOPIC_GPS_SIGNAL_LEVEL_X,
+  TOPIC_GPS_CTRL_LEVEL_X,
+  TOPIC_GPS_RAW_SIGNAL_LEVEL,
+  TOPIC_GPS_ABNORMAL,
+  TOPIC_RTK_RAW,
   TOTAL_TOPIC_NUMBER              // Always put this line in the end
 } TopicName;
 // clang-format on
@@ -151,7 +175,30 @@ typedef enum
   UID_RTK_CONNECT_STATUS       = 0x6f349326,
   UID_GIMBAL_CONTROL_MODE      = 0x326a446d,
   UID_FLIGHT_ANOMALY           = 0x0a624b4b,
-  UID_POSITION_VO              = 0xd3462697
+  UID_POSITION_VO              = 0xd3462697,
+  UID_IMU_HIGH_FREQ             = 0xa0000000,
+  UID_GYRO_ACC_ORIGIN_HF        = 0x80000000,
+  UID_GYRO_ACC_CALIED           = 0x81000000,
+  UID_GYRO_BIAS                 = 0x82000000,
+  UID_GYRO_ACC_ABNORMAL         = 0x83000000,
+  UID_BARO_PRESSURE_HF          = 0x90000000,
+  UID_BARO_TEMPERATURE_HF       = 0x91000000,
+  UID_BARO_PRESS_TEMP_HF        = 0x92000000,
+  UID_BARO_ABNORMAL             = 0x93000000,
+  UID_COMPASS_CALIED            = 0x70000000,
+  UID_COMPASS_ABNORMAL          = 0x71000000,
+  UID_NAVI_POS                  = 0x57000000,
+  UID_TORS_GYRO_RANGE           = 0xc008f757,
+  UID_GPS_DATA_HF               = 0x50000000,
+  UID_GPS_RAW_LF                = 0x51000000,
+  UID_GPS_DATA_WITH_LEVEL       = 0x57500000,
+  UID_GPS_HEIGHT_WITH_FLAG      = 0x56500000,
+  UID_GPS_NUMSV_LF              = 0x54000000,
+  UID_GPS_SIGNAL_LEVEL_X        = 0x54500000,
+  UID_GPS_CTRL_LEVEL_X          = 0x55000000,
+  UID_GPS_RAW_SIGNAL_LEVEL      = 0x55500000,
+  UID_GPS_ABNORMAL              = 0x56000000,
+  UID_RTK_RAW                   = 0x60000000
 } TOPIC_UID;
 
 // clang-format on
@@ -737,6 +784,99 @@ typedef struct LegacyGPSInfo
   Vector3f          velocityNED; /*!< cm/s */
 } LegacyGPSInfo; // pack(1)
 
+/*!
+ * @brief M600 Pro data-subscription items not in stock OSDK 3.8.1.
+ *
+ * Sizes are the FC's own and must not change (a mismatch desynchronises the
+ * push stream). Field names marked [M] (measured, meaning uncertain) or [I]
+ * (inferred, unverified) are best-effort; see OSDK_TELEMETRY_FIELDS.md.
+ */
+typedef struct ImuHighFreq // DATA_IMU_1860_HIGH_FREQ
+{
+  Quaternion q;                         /*!< attitude, level = (1,0,0,0) */
+  Vector3f   rate;                      /*!< body angular rate rad/s [M] */
+  float32_t  reserved0;                 /*!< reads 0 [M] */
+  float32_t  reserved1;                 /*!< reads 0 [M] */
+  float32_t  aux;                       /*!< unidentified [M] */
+  uint16_t   counter0;                  /*!< one of the counters increments [M] */
+  uint16_t   counter1;
+  uint16_t   counter2;
+} ImuHighFreq; // pack(1)
+
+typedef struct GyroAcc // GYRO_ACC_ORIGIN_HF and GYRO_ACC_CALIED [I]
+{
+  Vector3f  gyro;
+  Vector3f  acc;
+  float32_t aux0;
+  float32_t aux1;
+  float32_t aux2;
+} GyroAcc; // pack(1)
+
+typedef struct GyroBias // GYRO_BIAS_RAW [I]
+{
+  Vector3f  bias;
+  float32_t status;
+} GyroBias; // pack(1)
+
+typedef struct BaroPressTemp // PRESSURE_TEMPERATURE_HF
+{
+  float32_t pressure_filtered;          /*!< unit unclear [M] */
+  float32_t temperature_c;              /*!< degC */
+  uint16_t  counter;
+  uint16_t  status;
+} BaroPressTemp; // pack(1)
+
+typedef struct MagCalied // COMPASS_CALIED_DATA
+{
+  int16_t x;                            /*!< mag counts, axis order TBD [M] */
+  int16_t y;
+  int16_t z;
+  int16_t derived;                      /*!< magnitude/heading [M] */
+  int16_t cal0;                         /*!< constant scale/calib [M] */
+  int16_t cal1;
+} MagCalied; // pack(1)
+
+typedef struct NaviPos // SYS_NAVI_DATA_POS
+{
+  float32_t x;                          /*!< local position, 0 at origin [M] */
+  float32_t y;
+  float32_t z;
+  float32_t r0;
+  float32_t r1;
+} NaviPos; // pack(1)
+
+typedef struct GpsDataExt // GPS_DATA_HIGH_FREQ and GPS_RAW_LF
+{
+  PositionTimeStamp time;               /*!< date + time */
+  int32_t           longitude;          /*!< 1/1.0e7 deg */
+  int32_t           latitude;           /*!< 1/1.0e7 deg */
+  int32_t           HFSL;               /*!< height above MSL, mm */
+  Vector3f          velocityNED;        /*!< cm/s [M] */
+  float32_t         accuracy[6];        /*!< fixed config/covariance [M] */
+  uint8_t           reserved[16];
+} GpsDataExt; // pack(1)
+
+typedef struct GpsDataWithLevel // GPS_DATA_WITH_LEVEL
+{
+  PositionTimeStamp time;
+  int32_t           longitude;          /*!< 1/1.0e7 deg */
+  int32_t           latitude;           /*!< 1/1.0e7 deg */
+  int32_t           HFSL;               /*!< mm */
+  Vector3f          velocityNED;        /*!< cm/s [M] */
+  uint8_t           level[4];
+} GpsDataWithLevel; // pack(1)
+
+typedef struct GpsHeightWithFlag // GPS_HEIGHT_WITH_FLAG
+{
+  uint32_t  flag;
+  float32_t height_m;
+} GpsHeightWithFlag; // pack(1)
+
+typedef struct RtkRaw // RTK_RAW_DATA, layout unknown [I]
+{
+  uint8_t bytes[80];
+} RtkRaw; // pack(1)
+
 #pragma pack()
 
 extern TopicInfo TopicDataBase[];
@@ -794,6 +934,29 @@ template <> struct TypeMap<TOPIC_RTK_CONNECT_STATUS       > { typedef RTKConnect
 template <> struct TypeMap<TOPIC_GIMBAL_CONTROL_MODE      > { typedef GimbalControlMode type;};
 template <> struct TypeMap<TOPIC_FLIGHT_ANOMALY           > { typedef FlightAnomaly   type;};
 template <> struct TypeMap<TOPIC_POSITION_VO              > { typedef LocalPositionVO type;};
+template <> struct TypeMap<TOPIC_IMU_HIGH_FREQ            > { typedef ImuHighFreq     type;};
+template <> struct TypeMap<TOPIC_GYRO_ACC_ORIGIN_HF       > { typedef GyroAcc         type;};
+template <> struct TypeMap<TOPIC_GYRO_ACC_CALIED          > { typedef GyroAcc         type;};
+template <> struct TypeMap<TOPIC_GYRO_BIAS                > { typedef GyroBias        type;};
+template <> struct TypeMap<TOPIC_GYRO_ACC_ABNORMAL        > { typedef uint32_t        type;};
+template <> struct TypeMap<TOPIC_BARO_PRESSURE_HF         > { typedef float32_t       type;};
+template <> struct TypeMap<TOPIC_BARO_TEMPERATURE_HF      > { typedef float32_t       type;};
+template <> struct TypeMap<TOPIC_BARO_PRESS_TEMP_HF       > { typedef BaroPressTemp   type;};
+template <> struct TypeMap<TOPIC_BARO_ABNORMAL            > { typedef uint16_t        type;};
+template <> struct TypeMap<TOPIC_COMPASS_CALIED           > { typedef MagCalied       type;};
+template <> struct TypeMap<TOPIC_COMPASS_ABNORMAL         > { typedef uint16_t        type;};
+template <> struct TypeMap<TOPIC_NAVI_POS                 > { typedef NaviPos         type;};
+template <> struct TypeMap<TOPIC_TORS_GYRO_RANGE          > { typedef float32_t       type;};
+template <> struct TypeMap<TOPIC_GPS_DATA_HF              > { typedef GpsDataExt      type;};
+template <> struct TypeMap<TOPIC_GPS_RAW_LF               > { typedef GpsDataExt      type;};
+template <> struct TypeMap<TOPIC_GPS_DATA_WITH_LEVEL      > { typedef GpsDataWithLevel type;};
+template <> struct TypeMap<TOPIC_GPS_HEIGHT_WITH_FLAG     > { typedef GpsHeightWithFlag type;};
+template <> struct TypeMap<TOPIC_GPS_NUMSV_LF             > { typedef uint16_t        type;};
+template <> struct TypeMap<TOPIC_GPS_SIGNAL_LEVEL_X       > { typedef uint8_t         type;};
+template <> struct TypeMap<TOPIC_GPS_CTRL_LEVEL_X         > { typedef uint8_t         type;};
+template <> struct TypeMap<TOPIC_GPS_RAW_SIGNAL_LEVEL     > { typedef uint8_t         type;};
+template <> struct TypeMap<TOPIC_GPS_ABNORMAL             > { typedef uint16_t        type;};
+template <> struct TypeMap<TOPIC_RTK_RAW                  > { typedef RtkRaw          type;};
 
 // clang-format on
 }
