@@ -34,6 +34,20 @@ using namespace DJI::OSDK;
 using namespace DJI::OSDK::Telemetry;
 const uint8_t  ADD_PACKAEG_DATA_LENGTH = 200;
 const uint32_t DBVersion               = 0x00000100;
+
+// waitForACK returns one slot shared by all commands and does not report a
+// timeout, so the slot may hold an earlier or a concurrent command's ACK.
+static void
+replaceForeignAck(ACK::ErrorCode& ack,
+                  const uint8_t (&cmd)[OpenProtocolCMD::MAX_CMD_ARRAY_SIZE])
+{
+  if (ack.info.cmd_set != cmd[0] || ack.info.cmd_id != cmd[1])
+  {
+    ack.info.cmd_set = cmd[0];
+    ack.info.cmd_id  = cmd[1];
+    ack.data         = OpenProtocolCMD::ErrorCode::CommonACK::NO_RESPONSE_ERROR;
+  }
+}
 //
 // @note: make sure the order of entry is the same as in the enum TopicName
 // definition
@@ -83,7 +97,59 @@ TopicInfo Telemetry::TopicDataBase[] =
   {TOPIC_GIMBAL_CONTROL_MODE       , UID_GIMBAL_CONTROL_MODE      , sizeof(TypeMap<TOPIC_GIMBAL_CONTROL_MODE     >::type), 50 ,   0,  255,  0},
   {TOPIC_FLIGHT_ANOMALY            , UID_FLIGHT_ANOMALY           , sizeof(TypeMap<TOPIC_FLIGHT_ANOMALY          >::type), 50 ,   0,  255,  0},
   {TOPIC_POSITION_VO               , UID_POSITION_VO              , sizeof(TypeMap<TOPIC_POSITION_VO             >::type), 200,   0,  255,  0},
+  // M600 Pro items not in stock OSDK 3.8.1, same order as in enum TopicName
+  {TOPIC_IMU_HIGH_FREQ             , UID_IMU_HIGH_FREQ            , sizeof(TypeMap<TOPIC_IMU_HIGH_FREQ           >::type), 400,   0,  255,  0},
+  {TOPIC_GYRO_ACC_ORIGIN_HF        , UID_GYRO_ACC_ORIGIN_HF       , sizeof(TypeMap<TOPIC_GYRO_ACC_ORIGIN_HF      >::type), 400,   0,  255,  0},
+  {TOPIC_GYRO_ACC_CALIED           , UID_GYRO_ACC_CALIED          , sizeof(TypeMap<TOPIC_GYRO_ACC_CALIED         >::type), 400,   0,  255,  0},
+  {TOPIC_GYRO_BIAS                 , UID_GYRO_BIAS                , sizeof(TypeMap<TOPIC_GYRO_BIAS               >::type), 50 ,   0,  255,  0},
+  {TOPIC_GYRO_ACC_ABNORMAL         , UID_GYRO_ACC_ABNORMAL        , sizeof(TypeMap<TOPIC_GYRO_ACC_ABNORMAL       >::type), 50 ,   0,  255,  0},
+  {TOPIC_BARO_PRESSURE_HF          , UID_BARO_PRESSURE_HF         , sizeof(TypeMap<TOPIC_BARO_PRESSURE_HF        >::type), 200,   0,  255,  0},
+  {TOPIC_BARO_TEMPERATURE_HF       , UID_BARO_TEMPERATURE_HF      , sizeof(TypeMap<TOPIC_BARO_TEMPERATURE_HF     >::type), 200,   0,  255,  0},
+  {TOPIC_BARO_PRESS_TEMP_HF        , UID_BARO_PRESS_TEMP_HF       , sizeof(TypeMap<TOPIC_BARO_PRESS_TEMP_HF      >::type), 200,   0,  255,  0},
+  {TOPIC_BARO_ABNORMAL             , UID_BARO_ABNORMAL            , sizeof(TypeMap<TOPIC_BARO_ABNORMAL           >::type), 50 ,   0,  255,  0},
+  {TOPIC_COMPASS_CALIED            , UID_COMPASS_CALIED           , sizeof(TypeMap<TOPIC_COMPASS_CALIED          >::type), 100,   0,  255,  0},
+  {TOPIC_COMPASS_ABNORMAL          , UID_COMPASS_ABNORMAL         , sizeof(TypeMap<TOPIC_COMPASS_ABNORMAL        >::type), 50 ,   0,  255,  0},
+  {TOPIC_NAVI_POS                  , UID_NAVI_POS                 , sizeof(TypeMap<TOPIC_NAVI_POS                >::type), 200,   0,  255,  0},
+  {TOPIC_TORS_GYRO_RANGE           , UID_TORS_GYRO_RANGE          , sizeof(TypeMap<TOPIC_TORS_GYRO_RANGE         >::type), 50 ,   0,  255,  0},
+  {TOPIC_GPS_DATA_HF               , UID_GPS_DATA_HF              , sizeof(TypeMap<TOPIC_GPS_DATA_HF             >::type), 50 ,   0,  255,  0},
+  {TOPIC_GPS_RAW_LF                , UID_GPS_RAW_LF               , sizeof(TypeMap<TOPIC_GPS_RAW_LF              >::type), 5  ,   0,  255,  0},
+  {TOPIC_GPS_DATA_WITH_LEVEL       , UID_GPS_DATA_WITH_LEVEL      , sizeof(TypeMap<TOPIC_GPS_DATA_WITH_LEVEL     >::type), 50 ,   0,  255,  0},
+  {TOPIC_GPS_HEIGHT_WITH_FLAG      , UID_GPS_HEIGHT_WITH_FLAG     , sizeof(TypeMap<TOPIC_GPS_HEIGHT_WITH_FLAG    >::type), 50 ,   0,  255,  0},
+  {TOPIC_GPS_NUMSV_LF              , UID_GPS_NUMSV_LF             , sizeof(TypeMap<TOPIC_GPS_NUMSV_LF            >::type), 5  ,   0,  255,  0},
+  {TOPIC_GPS_SIGNAL_LEVEL_X        , UID_GPS_SIGNAL_LEVEL_X       , sizeof(TypeMap<TOPIC_GPS_SIGNAL_LEVEL_X      >::type), 50 ,   0,  255,  0},
+  {TOPIC_GPS_CTRL_LEVEL_X          , UID_GPS_CTRL_LEVEL_X         , sizeof(TypeMap<TOPIC_GPS_CTRL_LEVEL_X        >::type), 50 ,   0,  255,  0},
+  {TOPIC_GPS_RAW_SIGNAL_LEVEL      , UID_GPS_RAW_SIGNAL_LEVEL     , sizeof(TypeMap<TOPIC_GPS_RAW_SIGNAL_LEVEL    >::type), 50 ,   0,  255,  0},
+  {TOPIC_GPS_ABNORMAL              , UID_GPS_ABNORMAL             , sizeof(TypeMap<TOPIC_GPS_ABNORMAL            >::type), 50 ,   0,  255,  0},
+  {TOPIC_RTK_RAW                   , UID_RTK_RAW                  , sizeof(TypeMap<TOPIC_RTK_RAW                 >::type), 5  ,   0,  255,  0},
 };
+
+static_assert(sizeof(Telemetry::TopicDataBase) / sizeof(Telemetry::TopicDataBase[0]) ==
+                TOTAL_TOPIC_NUMBER,
+              "TopicDataBase needs exactly one row per TopicName");
+// A size that differs from the FC's desynchronises the whole push stream.
+static_assert(sizeof(TypeMap<TOPIC_IMU_HIGH_FREQ           >::type) == 46, "TOPIC_IMU_HIGH_FREQ size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GYRO_ACC_ORIGIN_HF      >::type) == 36, "TOPIC_GYRO_ACC_ORIGIN_HF size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GYRO_ACC_CALIED         >::type) == 36, "TOPIC_GYRO_ACC_CALIED size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GYRO_BIAS               >::type) == 16, "TOPIC_GYRO_BIAS size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GYRO_ACC_ABNORMAL       >::type) ==  4, "TOPIC_GYRO_ACC_ABNORMAL size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_BARO_PRESSURE_HF        >::type) ==  4, "TOPIC_BARO_PRESSURE_HF size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_BARO_TEMPERATURE_HF     >::type) ==  4, "TOPIC_BARO_TEMPERATURE_HF size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_BARO_PRESS_TEMP_HF      >::type) == 12, "TOPIC_BARO_PRESS_TEMP_HF size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_BARO_ABNORMAL           >::type) ==  2, "TOPIC_BARO_ABNORMAL size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_COMPASS_CALIED          >::type) == 12, "TOPIC_COMPASS_CALIED size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_COMPASS_ABNORMAL        >::type) ==  2, "TOPIC_COMPASS_ABNORMAL size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_NAVI_POS                >::type) == 20, "TOPIC_NAVI_POS size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_TORS_GYRO_RANGE         >::type) ==  4, "TOPIC_TORS_GYRO_RANGE size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GPS_DATA_HF             >::type) == 72, "TOPIC_GPS_DATA_HF size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GPS_RAW_LF              >::type) == 72, "TOPIC_GPS_RAW_LF size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GPS_DATA_WITH_LEVEL     >::type) == 36, "TOPIC_GPS_DATA_WITH_LEVEL size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GPS_HEIGHT_WITH_FLAG    >::type) ==  8, "TOPIC_GPS_HEIGHT_WITH_FLAG size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GPS_NUMSV_LF            >::type) ==  2, "TOPIC_GPS_NUMSV_LF size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GPS_SIGNAL_LEVEL_X      >::type) ==  1, "TOPIC_GPS_SIGNAL_LEVEL_X size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GPS_CTRL_LEVEL_X        >::type) ==  1, "TOPIC_GPS_CTRL_LEVEL_X size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GPS_RAW_SIGNAL_LEVEL    >::type) ==  1, "TOPIC_GPS_RAW_SIGNAL_LEVEL size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_GPS_ABNORMAL            >::type) ==  2, "TOPIC_GPS_ABNORMAL size must match the FC");
+static_assert(sizeof(TypeMap<TOPIC_RTK_RAW                 >::type) == 80, "TOPIC_RTK_RAW size must match the FC");
 // clang-format on
 
 /*!
@@ -146,7 +212,9 @@ DataSubscription::decodeCallback(Vehicle*      vehiclePtr,
 
   subscriptionHandle->extractOnePackage(&rcvContainer, p);
 
+  subscriptionHandle->protocol->getThreadHandle()->lockMSG();
   VehicleCallBackHandler h = p->getUnpackHandler();
+  subscriptionHandle->protocol->getThreadHandle()->freeMSG();
   if (NULL != h.callback)
   {
     (*(h.callback))(vehiclePtr, rcvContainer, h.userData);
@@ -168,8 +236,16 @@ DataSubscription::initPackageFromTopicList(int packageID, int numberOfTopics,
     return false;
   }
 
+  // The read thread copies getBufferSize() bytes into getDataBuffer() under
+  // lockMSG, so the size may only change while no buffer is allocated. A
+  // buffer can survive a rejected startPackage, hence the clear.
+  protocol->getThreadHandle()->lockMSG();
+  package[packageID].clearDataBuffer();
   package[packageID].setConfig(sendTimeStamp ? 1 : 0);
-  return package[packageID].setTopicList(topicList, numberOfTopics, freq);
+  bool topicListValid =
+    package[packageID].setTopicList(topicList, numberOfTopics, freq);
+  protocol->getThreadHandle()->freeMSG();
+  return topicListValid;
 }
 
 void
@@ -177,8 +253,10 @@ DataSubscription::registerUserPackageUnpackCallback(
   int packageID, VehicleCallBack userFunctionAfterPackageExtraction,
   UserData userData)
 {
+  protocol->getThreadHandle()->lockMSG();
   package[packageID].setUserUnpackCallback(userFunctionAfterPackageExtraction,
                                            userData);
+  protocol->getThreadHandle()->freeMSG();
 }
 
 //bool
@@ -270,7 +348,9 @@ DataSubscription::startPackage(int packageID)
   uint8_t buffer[ADD_PACKAEG_DATA_LENGTH];
 
   int bufferLength = package[packageID].serializePackageInfo(buffer);
+  protocol->getThreadHandle()->lockMSG();
   package[packageID].allocateDataBuffer();
+  protocol->getThreadHandle()->freeMSG();
 
   // Register Callback
   int cbIndex = vehicle->callbackIdIndex();
@@ -302,7 +382,9 @@ DataSubscription::addPackageCallback(Vehicle*      vehiclePtr,
           packageHandle->getInfo().numberOfTopics);
   if (!ACK::getError(ackErrorCode))
   {
+    vehiclePtr->protocolLayer->getThreadHandle()->lockMSG();
     packageHandle->packageAddSuccessHandler();
+    vehiclePtr->protocolLayer->getThreadHandle()->freeMSG();
   }
   else
   {
@@ -338,7 +420,9 @@ DataSubscription::startPackage(int packageID, int timeout)
   uint8_t buffer[ADD_PACKAEG_DATA_LENGTH];
 
   int bufferLength = package[packageID].serializePackageInfo(buffer);
+  protocol->getThreadHandle()->lockMSG();
   package[packageID].allocateDataBuffer();
+  protocol->getThreadHandle()->freeMSG();
 
   protocol->send(2, vehicle->getEncryption(),
                  OpenProtocolCMD::CMDSet::Subscribe::addPackage, buffer,
@@ -346,6 +430,7 @@ DataSubscription::startPackage(int packageID, int timeout)
 
   ack = *((ACK::ErrorCode*)getVehicle()->waitForACK(
     OpenProtocolCMD::CMDSet::Subscribe::addPackage, timeout));
+  replaceForeignAck(ack, OpenProtocolCMD::CMDSet::Subscribe::addPackage);
 
   DSTATUS("Start package %d result: %d.",
           package[packageID].getInfo().packageID, ack.data);
@@ -356,7 +441,9 @@ DataSubscription::startPackage(int packageID, int timeout)
 
   if (!ACK::getError(ack))
   {
+    protocol->getThreadHandle()->lockMSG();
     package[packageID].packageAddSuccessHandler();
+    protocol->getThreadHandle()->freeMSG();
   }
   else
   {
@@ -438,7 +525,9 @@ DataSubscription::removePackageCallback(Vehicle*      vehiclePtr,
   if (!ACK::getError(ackErrorCode))
   {
     DSTATUS("Remove package %d successful.", packageID);
+    vehiclePtr->protocolLayer->getThreadHandle()->lockMSG();
     packageHandle->packageRemoveSuccessHandler();
+    vehiclePtr->protocolLayer->getThreadHandle()->freeMSG();
     if(packageHandle->hasLeftOverData())
     {
       packageHandle->setLeftOverDataFlag(false);
@@ -462,11 +551,17 @@ DataSubscription::removePackage(int packageID, int timeout)
 
   ack = *((ACK::ErrorCode*)getVehicle()->waitForACK(
     OpenProtocolCMD::CMDSet::Subscribe::removePackage, timeout));
+  replaceForeignAck(ack, OpenProtocolCMD::CMDSet::Subscribe::removePackage);
 
-  if (!ACK::getError(ack))
+  // The FC has no such package (e.g. it rebooted): clear our side too, or the
+  // package stays occupied and can never be started again.
+  if (!ACK::getError(ack) ||
+      ack.data == OpenProtocolCMD::ErrorCode::SubscribeACK::PACKAGE_DOES_NOT_EXIST)
   {
     DSTATUS("Remove package %d successful.", packageID);
+    protocol->getThreadHandle()->lockMSG();
     package[packageID].packageRemoveSuccessHandler();
+    protocol->getThreadHandle()->freeMSG();
     if(package[packageID].hasLeftOverData())
     {
       package[packageID].setLeftOverDataFlag(false);
@@ -642,6 +737,14 @@ SubscriptionPackage::setTopicList(TopicName* topics, int numberOfTopics,
   // 1. Make sure the frequency is valid, i.e., less than the max frequency for
   // each topic
   // 2. The total data payload does not exceed limit
+  const int maxTopicsInAddPackageBuffer =
+    (ADD_PACKAEG_DATA_LENGTH - sizeof(PackageInfo)) / sizeof(uint32_t);
+  if (numberOfTopics <= 0 || numberOfTopics > TOTAL_TOPIC_NUMBER ||
+      numberOfTopics > maxTopicsInAddPackageBuffer)
+  {
+    DERROR("Invalid number of topics %d\n", numberOfTopics);
+    return false;
+  }
   int totalSize = (info.config == 1) ? 8 : 0;
   for (int i = 0; i < numberOfTopics; i++)
   {
@@ -789,7 +892,8 @@ SubscriptionPackage::packageAddSuccessHandler()
     TopicDataBase[topicList[i]].freq  = info.freq;
 
     // The offset already takes time stamp into consideration
-    TopicDataBase[topicList[i]].latest = incomingDataBuffer + offsetList[i];
+    TopicDataBase[topicList[i]].latest =
+      incomingDataBuffer ? incomingDataBuffer + offsetList[i] : NULL;
   }
 
   setOccupied(true);

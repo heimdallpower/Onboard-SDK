@@ -301,9 +301,9 @@ public: // public methods
   {
     typename Telemetry::TypeMap<topic>::type ans;
 
-    void* p = Telemetry::TopicDataBase[topic].latest;
-
     protocol->getThreadHandle()->lockMSG();
+    // Read under the lock: a package removal frees the buffer it points into.
+    void* p = Telemetry::TopicDataBase[topic].latest;
     if (p)
     {
       ans = *reinterpret_cast<typename Telemetry::TypeMap<topic>::type*>(p);
